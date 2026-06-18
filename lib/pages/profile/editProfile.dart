@@ -1,11 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:hmd_system/pages/settings.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:hmd_system/pages/model/Muser.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:firebase_database/firebase_database.dart';
+import 'package:hmd_system/core/errors/app_result.dart';
+import 'package:hmd_system/core/validation/app_validators.dart';
+import 'package:hmd_system/features/profile/data/user_repository.dart';
+import 'package:hmd_system/features/profile/domain/medical_user.dart';
+import 'package:hmd_system/pages/settings.dart';
 
 class editProfile extends StatefulWidget {
   const editProfile({Key? key}) : super(key: key);
@@ -16,47 +15,14 @@ class editProfile extends StatefulWidget {
 
 class _editProfileState extends State<editProfile> {
   final formkey = GlobalKey<FormState>();
+  final UserRepository _userRepository = FirebaseUserRepository();
 
-  User? user = FirebaseAuth.instance.currentUser;
-  Muser loggedInUser = Muser();
-
-  Future<void> updateUser(
-      uid, name, post, dept, hosp, street, city, postcode, state, country) {
-    return FirebaseFirestore.instance
-        .collection("mUsers")
-        .doc(user!.uid)
-        .update({
-          'name': name,
-          'post': post,
-          'dept': dept,
-          'hosp': hosp,
-          'street': street,
-          'city': city,
-          'postcode': postcode,
-          'state': state,
-          'country': country,
-        })
-        .then((value) => print("Profile Updated"))
-        .catchError((error) => print("Update Failed: $error"));
-  }
-
-  delete(name, post, dept, hosp, street, city, postcode, state, country) {
-    return FirebaseFirestore.instance
-        .collection("mUsers")
-        .doc(user!.uid)
-        .delete()
-        .then((value) => print("Profile Cleared"));
-  }
+  late Future<AppResult<MedicalUser>> _profileFuture;
 
   @override
   void initState() {
     super.initState();
-    FirebaseFirestore.instance.collection("mUsers").doc(user!.uid).get().then(
-      (value) {
-        this.loggedInUser = Muser.fromMap(value.data());
-        setState(() {});
-      },
-    );
+    _profileFuture = _userRepository.getCurrentUserProfile();
   }
 
   @override
@@ -96,307 +62,227 @@ class _editProfileState extends State<editProfile> {
           )
         ],
       ),
-      body: Form(
-        key: formkey,
-        child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-            future: FirebaseFirestore.instance
-                .collection('mUsers')
-                .doc(user!.uid)
-                .get(),
-            builder: (_, snapshot) {
-              if (snapshot.hasError) {
-                print('Something Went Wrong');
-              }
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return Center(
-                  child: CircularProgressIndicator(),
-                );
-              }
+      body: FutureBuilder<AppResult<MedicalUser>>(
+        future: _profileFuture,
+        builder: (_, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return Center(
+              child: CircularProgressIndicator(),
+            );
+          }
 
-              var data = snapshot.data!.data();
-              var name = data!['name'];
-              var post = data['post'];
-              var dept = data['dept'];
-              var hosp = data['hosp'];
-              var street = data['street'];
-              var city = data['city'];
-              var postcode = data['postcode'];
-              var state = data['state'];
-              var country = data['country'];
+          final result = snapshot.data;
+          if (result == null || !result.isSuccess) {
+            return Center(
+              child: Text(
+                result?.error?.message ?? 'Unable to load profile.',
+                style: TextStyle(color: Colors.red[700]),
+              ),
+            );
+          }
 
-              return Padding(
-                padding: EdgeInsets.symmetric(vertical: 20, horizontal: 30),
-                child: ListView(
-                  children: [
-                    //name
-                    Container(
-                      margin: EdgeInsets.symmetric(vertical: 10.0),
-                      child: TextFormField(
-                        initialValue: name,
-                        autofocus: false,
-                        onChanged: (value) => name = value,
-                        decoration: InputDecoration(
-                          labelText: 'Name: ',
-                          labelStyle: TextStyle(fontSize: 20.0),
-                          border: OutlineInputBorder(),
-                          errorStyle:
-                              TextStyle(color: Colors.red, fontSize: 15),
+          return _EditProfileForm(
+            profile: result.requireData,
+            formKey: formkey,
+            onUpdate: _updateProfile,
+            onReset: _resetProfile,
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _updateProfile(MedicalUser profile) async {
+    final result = await _userRepository.updateCurrentUserProfile(profile);
+    if (!mounted) {
+      return;
+    }
+    if (result.isSuccess) {
+      Fluttertoast.showToast(msg: "Profile Update Successfully");
+      Navigator.pop(context);
+      return;
+    }
+    Fluttertoast.showToast(msg: result.error!.message);
+  }
+
+  Future<void> _resetProfile() async {
+    final result = await _userRepository.deleteCurrentUserProfile();
+    if (!mounted) {
+      return;
+    }
+    if (result.isSuccess) {
+      Fluttertoast.showToast(msg: "Profile Cleared");
+      Navigator.pop(context);
+      return;
+    }
+    Fluttertoast.showToast(msg: result.error!.message);
+  }
+}
+
+class _EditProfileForm extends StatelessWidget {
+  const _EditProfileForm({
+    Key? key,
+    required this.profile,
+    required this.formKey,
+    required this.onUpdate,
+    required this.onReset,
+  }) : super(key: key);
+
+  final MedicalUser profile;
+  final GlobalKey<FormState> formKey;
+  final ValueChanged<MedicalUser> onUpdate;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    var name = profile.name;
+    var post = profile.post;
+    var dept = profile.dept;
+    var hosp = profile.hosp;
+    var street = profile.street;
+    var city = profile.city;
+    var postcode = profile.postcode;
+    var state = profile.state;
+    var country = profile.country;
+
+    return Form(
+      key: formKey,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: 20, horizontal: 30),
+        child: ListView(
+          children: [
+            _ProfileTextField(
+              initialValue: name,
+              labelText: 'Name: ',
+              validator: AppValidators.name,
+              onChanged: (value) => name = value,
+            ),
+            _ProfileTextField(
+              initialValue: post,
+              labelText: 'Position: ',
+              validator: (value) =>
+                  AppValidators.requiredText(value, 'Position'),
+              onChanged: (value) => post = value,
+            ),
+            _ProfileTextField(
+              initialValue: dept,
+              labelText: 'Department: ',
+              validator: (value) =>
+                  AppValidators.requiredText(value, 'Department'),
+              onChanged: (value) => dept = value,
+            ),
+            _ProfileTextField(
+              initialValue: hosp,
+              labelText: 'Hospital: ',
+              validator: (value) =>
+                  AppValidators.requiredText(value, 'Hospital'),
+              onChanged: (value) => hosp = value,
+            ),
+            _ProfileTextField(
+              initialValue: street,
+              labelText: 'Street: ',
+              validator: (value) => AppValidators.requiredText(value, 'Street'),
+              onChanged: (value) => street = value,
+            ),
+            _ProfileTextField(
+              initialValue: city,
+              labelText: 'City: ',
+              validator: (value) => AppValidators.requiredText(value, 'City'),
+              onChanged: (value) => city = value,
+            ),
+            _ProfileTextField(
+              initialValue: postcode,
+              labelText: 'Postcode: ',
+              validator: (value) =>
+                  AppValidators.requiredText(value, 'Postcode'),
+              onChanged: (value) => postcode = value,
+            ),
+            _ProfileTextField(
+              initialValue: state,
+              labelText: 'State: ',
+              validator: (value) => AppValidators.requiredText(value, 'State'),
+              onChanged: (value) => state = value,
+            ),
+            _ProfileTextField(
+              initialValue: country,
+              labelText: 'Country: ',
+              validator: (value) =>
+                  AppValidators.requiredText(value, 'Country'),
+              onChanged: (value) => country = value,
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                ElevatedButton(
+                  onPressed: () {
+                    if (formKey.currentState!.validate()) {
+                      onUpdate(
+                        profile.copyWith(
+                          name: name,
+                          post: post,
+                          dept: dept,
+                          hosp: hosp,
+                          street: street,
+                          city: city,
+                          postcode: postcode,
+                          state: state,
+                          country: country,
                         ),
-                        validator: (value) {
-                          RegExp regex = new RegExp(r'^.{3,}$');
-                          if (value!.isEmpty) {
-                            return ("Name Cannot Be Empty");
-                          }
-                          if (!regex.hasMatch(value)) {
-                            return ("Enter A Valid Name");
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-
-                    Container(
-                      margin: EdgeInsets.symmetric(vertical: 10.0),
-                      child: TextFormField(
-                        initialValue: post,
-                        autofocus: false,
-                        onChanged: (value) => post = value,
-                        decoration: InputDecoration(
-                          labelText: 'Position: ',
-                          labelStyle: TextStyle(fontSize: 20.0),
-                          border: OutlineInputBorder(),
-                          errorStyle:
-                              TextStyle(color: Colors.red, fontSize: 15),
-                        ),
-                        validator: (value) {
-                          RegExp regex = new RegExp(r'^.{3,}$');
-                          if (value!.isEmpty) {
-                            return ("Cannot Be Empty");
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-
-                    Container(
-                      margin: EdgeInsets.symmetric(vertical: 10.0),
-                      child: TextFormField(
-                        initialValue: dept,
-                        autofocus: false,
-                        onChanged: (value) => dept = value,
-                        decoration: InputDecoration(
-                          labelText: 'Department: ',
-                          labelStyle: TextStyle(fontSize: 20.0),
-                          border: OutlineInputBorder(),
-                          errorStyle:
-                              TextStyle(color: Colors.red, fontSize: 15),
-                        ),
-                        validator: (value) {
-                          RegExp regex = new RegExp(r'^.{3,}$');
-                          if (value!.isEmpty) {
-                            return ("Cannot Be Empty");
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-
-                    Container(
-                      margin: EdgeInsets.symmetric(vertical: 10.0),
-                      child: TextFormField(
-                        initialValue: hosp,
-                        autofocus: false,
-                        onChanged: (value) => hosp = value,
-                        decoration: InputDecoration(
-                          labelText: 'Hospital: ',
-                          labelStyle: TextStyle(fontSize: 20.0),
-                          border: OutlineInputBorder(),
-                          errorStyle:
-                              TextStyle(color: Colors.red, fontSize: 15),
-                        ),
-                        validator: (value) {
-                          RegExp regex = new RegExp(r'^.{3,}$');
-                          if (value!.isEmpty) {
-                            return ("Cannot Be Empty");
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-
-                    Container(
-                      margin: EdgeInsets.symmetric(vertical: 10.0),
-                      child: TextFormField(
-                        initialValue: street,
-                        autofocus: false,
-                        onChanged: (value) => street = value,
-                        decoration: InputDecoration(
-                          labelText: 'Street: ',
-                          labelStyle: TextStyle(fontSize: 20.0),
-                          border: OutlineInputBorder(),
-                          errorStyle:
-                              TextStyle(color: Colors.red, fontSize: 15),
-                        ),
-                        validator: (value) {
-                          RegExp regex = new RegExp(r'^.{3,}$');
-                          if (value!.isEmpty) {
-                            return ("Cannot Be Empty");
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-
-                    Container(
-                      margin: EdgeInsets.symmetric(vertical: 10.0),
-                      child: TextFormField(
-                        initialValue: city,
-                        autofocus: false,
-                        onChanged: (value) => city = value,
-                        decoration: InputDecoration(
-                          labelText: 'City: ',
-                          labelStyle: TextStyle(fontSize: 20.0),
-                          border: OutlineInputBorder(),
-                          errorStyle:
-                              TextStyle(color: Colors.red, fontSize: 15),
-                        ),
-                        validator: (value) {
-                          RegExp regex = new RegExp(r'^.{3,}$');
-                          if (value!.isEmpty) {
-                            return ("Cannot Be Empty");
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-
-                    Container(
-                      margin: EdgeInsets.symmetric(vertical: 10.0),
-                      child: TextFormField(
-                        initialValue: postcode,
-                        autofocus: false,
-                        onChanged: (value) => postcode = value,
-                        decoration: InputDecoration(
-                          labelText: 'Postcode: ',
-                          labelStyle: TextStyle(fontSize: 20.0),
-                          border: OutlineInputBorder(),
-                          errorStyle:
-                              TextStyle(color: Colors.red, fontSize: 15),
-                        ),
-                        validator: (value) {
-                          RegExp regex = new RegExp(r'^.{3,}$');
-                          if (value!.isEmpty) {
-                            return ("Cannot Be Empty");
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-
-                    Container(
-                      margin: EdgeInsets.symmetric(vertical: 10.0),
-                      child: TextFormField(
-                        initialValue: state,
-                        autofocus: false,
-                        onChanged: (value) => state = value,
-                        decoration: InputDecoration(
-                          labelText: 'State: ',
-                          labelStyle: TextStyle(fontSize: 20.0),
-                          border: OutlineInputBorder(),
-                          errorStyle:
-                              TextStyle(color: Colors.red, fontSize: 15),
-                        ),
-                        validator: (value) {
-                          RegExp regex = new RegExp(r'^.{3,}$');
-                          if (value!.isEmpty) {
-                            return ("Cannot Be Empty");
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-
-                    Container(
-                      margin: EdgeInsets.symmetric(vertical: 10.0),
-                      child: TextFormField(
-                        initialValue: country,
-                        autofocus: false,
-                        onChanged: (value) => country = value,
-                        decoration: InputDecoration(
-                          labelText: 'Country: ',
-                          labelStyle: TextStyle(fontSize: 20.0),
-                          border: OutlineInputBorder(),
-                          errorStyle:
-                              TextStyle(color: Colors.red, fontSize: 15),
-                        ),
-                        validator: (value) {
-                          RegExp regex = new RegExp(r'^.{3,}$');
-                          if (value!.isEmpty) {
-                            return ("Cannot Be Empty");
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-
-                    //button
-                    Container(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          ElevatedButton(
-                            onPressed: () {
-                              if (formkey.currentState!.validate()) {
-                                updateUser(user!.uid, name, post, dept, hosp,
-                                        street, city, postcode, state, country)
-                                    .catchError((e) {
-                                  Fluttertoast.showToast(msg: e!.message);
-                                });
-                                Navigator.pop(context);
-                                Fluttertoast.showToast(
-                                    msg: "Profile Update Successfully");
-                              }
-                            },
-                            child: Text(
-                              'Update',
-                              style: TextStyle(fontSize: 18.0),
-                            ),
-                          ),
-                          ElevatedButton(
-                            onPressed: () => {
-                              delete(name, post, dept, hosp, street, city,
-                                  postcode, state, country)
-                            },
-                            child: Text(
-                              'Reset',
-                              style: TextStyle(fontSize: 18.0),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                                primary: Colors.blueGrey),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                      );
+                    }
+                  },
+                  child: Text(
+                    'Update',
+                    style: TextStyle(fontSize: 18.0),
+                  ),
                 ),
-              );
-            }),
+                ElevatedButton(
+                  onPressed: onReset,
+                  child: Text(
+                    'Reset',
+                    style: TextStyle(fontSize: 18.0),
+                  ),
+                  style: ElevatedButton.styleFrom(primary: Colors.blueGrey),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _DrawerClipper extends CustomClipper<Path> {
-  @override
-  Path getClip(Size size) {
-    Path path = Path();
-    path.moveTo(50, 0);
-    path.quadraticBezierTo(0, size.height / 2, 50, size.height);
-    path.lineTo(size.width, size.height);
-    path.lineTo(size.width, 0);
-    return path;
-  }
+class _ProfileTextField extends StatelessWidget {
+  const _ProfileTextField({
+    Key? key,
+    required this.initialValue,
+    required this.labelText,
+    required this.validator,
+    required this.onChanged,
+  }) : super(key: key);
+
+  final String initialValue;
+  final String labelText;
+  final FormFieldValidator<String> validator;
+  final ValueChanged<String> onChanged;
 
   @override
-  bool shouldReclip(CustomClipper<Path> oldClipper) => true;
+  Widget build(BuildContext context) {
+    return Container(
+      margin: EdgeInsets.symmetric(vertical: 10.0),
+      child: TextFormField(
+        initialValue: initialValue,
+        autofocus: false,
+        onChanged: onChanged,
+        decoration: InputDecoration(
+          labelText: labelText,
+          labelStyle: TextStyle(fontSize: 20.0),
+          border: OutlineInputBorder(),
+          errorStyle: TextStyle(color: Colors.red, fontSize: 15),
+        ),
+        validator: validator,
+      ),
+    );
+  }
 }

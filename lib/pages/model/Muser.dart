@@ -1,5 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:hmd_system/features/profile/domain/medical_user.dart';
 
+@Deprecated('Use MedicalUser from features/profile/domain/medical_user.dart.')
 class Muser {
   String? uid;
   String? email;
@@ -14,51 +15,53 @@ class Muser {
   String? state;
   String? country;
 
-  Muser(
-      {this.uid,
-      this.email,
-      this.name,
-      this.nric,
-      this.post,
-      this.dept,
-      this.hosp,
-      this.street,
-      this.city,
-      this.postcode,
-      this.state,
-      this.country});
+  Muser({
+    this.uid,
+    this.email,
+    this.name,
+    this.nric,
+    this.post,
+    this.dept,
+    this.hosp,
+    this.street,
+    this.city,
+    this.postcode,
+    this.state,
+    this.country,
+  });
 
-  factory Muser.fromMap(map) {
+  factory Muser.fromMap(Map<String, dynamic>? map) {
+    final user = MedicalUser.fromMap(map);
     return Muser(
-      uid: map['uid'],
-      email: map['email'],
-      name: map['name'],
-      nric: map['nric'],
-      post: map['post'],
-      dept: map['dept'],
-      hosp: map['hosp'],
-      street: map['street'],
-      city: map['city'],
-      postcode: map['postcode'],
-      state: map['state'],
-      country: map['country'],
+      uid: user.uid,
+      email: user.email,
+      name: user.name,
+      nric: user.nric,
+      post: user.post,
+      dept: user.dept,
+      hosp: user.hosp,
+      street: user.street,
+      city: user.city,
+      postcode: user.postcode,
+      state: user.state,
+      country: user.country,
     );
   }
 
   Map<String, dynamic> toMap() {
-    return {
-      'uid': uid,
-      'email': email,
-      'name': name,
-      'nric': nric,
-      'post': post,
-      'dept': dept,
-      'hosp': hosp,
-      'street': street,
-      'city': city,
-      'postcode': postcode,
-      'state': state,
-      'country': country,
-    };
+    return MedicalUser(
+      uid: uid ?? '',
+      email: email ?? '',
+      name: name ?? '',
+      nric: nric ?? '',
+      post: post ?? '',
+      dept: dept ?? '',
+      hosp: hosp ?? '',
+      street: street ?? '',
+      city: city ?? '',
+      postcode: postcode ?? '',
+      state: state ?? '',
+      country: country ?? '',
+    ).toMap();
   }
 }

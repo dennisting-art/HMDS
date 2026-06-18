@@ -1,9 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:hmd_system/core/validation/app_validators.dart';
+import 'package:hmd_system/features/auth/data/auth_repository.dart';
 import 'package:hmd_system/pages/home/home.dart';
-import 'package:hmd_system/pages/model/Muser.dart';
 
 class RegMuser extends StatefulWidget {
   const RegMuser({Key? key}) : super(key: key);
@@ -21,7 +20,17 @@ class _RegMuserState extends State<RegMuser> {
   final passwordEC = new TextEditingController();
   final confirmPasswordEC = new TextEditingController();
 
-  final _auth = FirebaseAuth.instance;
+  final AuthRepository _authRepository = FirebaseAuthRepository();
+
+  @override
+  void dispose() {
+    nameEC.dispose();
+    emailEC.dispose();
+    nricEC.dispose();
+    passwordEC.dispose();
+    confirmPasswordEC.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,16 +38,7 @@ class _RegMuserState extends State<RegMuser> {
       autofocus: false,
       controller: nameEC,
       keyboardType: TextInputType.name,
-      validator: (value) {
-        RegExp regex = new RegExp(r'^.{3,}$');
-        if (value!.isEmpty) {
-          return ("Name Cannot Be Empty");
-        }
-        if (!regex.hasMatch(value)) {
-          return ("Enter A Valid Name");
-        }
-        return null;
-      },
+      validator: AppValidators.name,
       onSaved: (value) {
         nameEC.text = value!;
       },
@@ -57,17 +57,9 @@ class _RegMuserState extends State<RegMuser> {
       autofocus: false,
       controller: emailEC,
       keyboardType: TextInputType.emailAddress,
-      validator: (value) {
-        if (value!.isEmpty) {
-          return ("Please Enter Your Email");
-        }
-        if (!RegExp("^[a-zA-Z0-9+_.-]+@[a-zA-Z0-9.-]+[a-z]").hasMatch(value)) {
-          return ("Please Enter Valid Email");
-        }
-        return null;
-      },
+      validator: AppValidators.email,
       onSaved: (value) {
-        nameEC.text = value!;
+        emailEC.text = value!;
       },
       textInputAction: TextInputAction.next,
       decoration: InputDecoration(
@@ -84,19 +76,7 @@ class _RegMuserState extends State<RegMuser> {
       autofocus: false,
       controller: nricEC,
       keyboardType: TextInputType.number,
-      validator: (value) {
-        RegExp regex = new RegExp(r'[0-9]');
-        if (value!.isEmpty) {
-          return ("NRIC Cannot Be Empty");
-        }
-        if (!regex.hasMatch(value)) {
-          return ("Enter A Valid NRIC");
-        }
-        if (nricEC.text.length != 12) {
-          return ("Enter A Valid NRIC");
-        }
-        return null;
-      },
+      validator: AppValidators.nric,
       onSaved: (value) {
         nricEC.text = value!;
       },
@@ -115,15 +95,7 @@ class _RegMuserState extends State<RegMuser> {
       autofocus: false,
       controller: passwordEC,
       obscureText: hidePassword,
-      validator: (value) {
-        RegExp regex = new RegExp(r'^.{6,}$');
-        if (value!.isEmpty) {
-          return ("Password Is Required For Login");
-        }
-        if (!regex.hasMatch(value)) {
-          return ("Please Enter Valid Password");
-        }
-      },
+      validator: AppValidators.password,
       textInputAction: TextInputAction.next,
       decoration: InputDecoration(
         prefixIcon: Icon(Icons.vpn_key),
@@ -155,7 +127,7 @@ class _RegMuserState extends State<RegMuser> {
       decoration: InputDecoration(
         prefixIcon: Icon(Icons.vpn_key),
         contentPadding: EdgeInsets.fromLTRB(20, 15, 20, 15),
-        labelText: "Confirm Pasword",
+        labelText: "Confirm Password",
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
         ),
@@ -247,32 +219,25 @@ class _RegMuserState extends State<RegMuser> {
 
   void signUp(String email, String password) async {
     if (formkey.currentState!.validate()) {
-      await _auth
-          .createUserWithEmailAndPassword(email: email, password: password)
-          .then((value) => {postDetailsToFirestore()})
-          .catchError((e) {
-        Fluttertoast.showToast(msg: e!.message);
-      });
+      final result = await _authRepository.registerMedicalUser(
+        name: nameEC.text,
+        email: email,
+        nric: nricEC.text,
+        password: password,
+      );
+      if (!mounted) {
+        return;
+      }
+      if (result.isSuccess) {
+        Fluttertoast.showToast(msg: "Account Created Successfully");
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => homePage()),
+          (route) => false,
+        );
+        return;
+      }
+      Fluttertoast.showToast(msg: result.error!.message);
     }
-  }
-
-  postDetailsToFirestore() async {
-    FirebaseFirestore firebaseFirestore = FirebaseFirestore.instance;
-    User? mUser = _auth.currentUser;
-    Muser muser = Muser();
-
-    muser.email = mUser!.email;
-    muser.uid = mUser.uid;
-    muser.name = nameEC.text;
-    muser.nric = nricEC.text;
-
-    await firebaseFirestore
-        .collection("mUsers")
-        .doc(muser.uid)
-        .set(muser.toMap());
-    Fluttertoast.showToast(msg: "Account Created Successfully");
-
-    Navigator.pushAndRemoveUntil((context),
-        MaterialPageRoute(builder: (context) => homePage()), (route) => false);
   }
 }

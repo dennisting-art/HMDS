@@ -1,7 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:hmd_system/pages/model/Muser.dart';
+import 'package:hmd_system/core/logging/app_logger.dart';
+import 'package:hmd_system/features/profile/data/user_repository.dart';
+import 'package:hmd_system/features/profile/domain/medical_user.dart';
 import 'package:hmd_system/pages/monitoring/monitoring1.dart';
 import 'package:hmd_system/pages/profile/Userprofile.dart';
 import 'package:hmd_system/pages/settings.dart';
@@ -35,31 +35,36 @@ class _homePageState extends State<homePage> {
       );
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  User? user = FirebaseAuth.instance.currentUser;
-  Muser loggedInUser = Muser();
+  final UserRepository _userRepository = FirebaseUserRepository();
+  MedicalUser loggedInUser = MedicalUser.empty();
 
   @override
   void initState() {
     super.initState();
-    FirebaseFirestore.instance.collection("mUsers").doc(user!.uid).get().then(
-      (value) {
-        this.loggedInUser = Muser.fromMap(value.data());
-        setState(() {});
-      },
-    );
+    loadCurrentUser();
+  }
+
+  Future<void> loadCurrentUser() async {
+    final result = await _userRepository.getCurrentUserProfile();
+    if (!mounted) {
+      return;
+    }
+    if (result.isSuccess) {
+      setState(() {
+        loggedInUser = result.requireData;
+      });
+      return;
+    }
+    AppLogger.warn('Home profile load failed: ${result.error!.code}');
   }
 
   @override
   Widget build(BuildContext context) {
     DateTime now = DateTime.now();
     String today = DateFormat(DateFormat.DAY).format(now);
-    print(today);
     String tomonth = DateFormat(DateFormat.MONTH).format(now);
-    print(tomonth);
     return WillPopScope(
       onWillPop: () async {
-        print('Back Button Pressed');
-
         final shouldPop = await showWarning(context);
 
         return shouldPop ?? false;

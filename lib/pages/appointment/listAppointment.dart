@@ -1,10 +1,9 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:hmd_system/features/appointments/data/appointment_repository.dart';
+import 'package:hmd_system/features/appointments/domain/appointment.dart';
+import 'package:hmd_system/features/profile/data/user_repository.dart';
+import 'package:hmd_system/features/profile/domain/medical_user.dart';
 import 'package:hmd_system/pages/settings.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:hmd_system/pages/model/Muser.dart';
-import 'package:hmd_system/pages/model/appoinment.dart';
 import 'package:hmd_system/pages/profile/Userprofile.dart';
 
 class listApt extends StatefulWidget {
@@ -15,13 +14,13 @@ class listApt extends StatefulWidget {
 class _listAptState extends State<listApt> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  var apts = [];
-  final _firestore = FirebaseFirestore.instance;
-  User? user = FirebaseAuth.instance.currentUser;
-  final _auth = FirebaseAuth.instance;
+  final UserRepository _userRepository = FirebaseUserRepository();
+  final AppointmentRepository _appointmentRepository =
+      FirebaseAppointmentRepository();
 
-  Muser loggedInUser = Muser();
-  Appointment apst = Appointment();
+  MedicalUser loggedInUser = MedicalUser.empty();
+  List<Appointment> apts = <Appointment>[];
+  String? errorMessage;
 
   @override
   void initState() {
@@ -30,32 +29,35 @@ class _listAptState extends State<listApt> {
     loadApt();
   }
 
-  void loadUser() {
-    _firestore
-        .collection("mUsers")
-        .doc(user!.uid)
-        .get()
-        .then((value) {
-      this.loggedInUser = Muser.fromMap(value.data());
-      setState(() {});
+  Future<void> loadUser() async {
+    final result = await _userRepository.getCurrentUserProfile();
+    if (!mounted) {
+      return;
+    }
+    if (result.isSuccess) {
+      setState(() {
+        loggedInUser = result.requireData;
+      });
+      return;
+    }
+    setState(() {
+      errorMessage = result.error!.message;
     });
   }
 
-  void loadApt() {
-    _firestore
-        .collection("mUsers")
-        .doc(_auth.currentUser!.uid)
-        .get()
-        .then((snapshot) {
-      for (var apt in snapshot.data()!["Appointment"]) {
-        _firestore.collection("appointment").doc(apt).get().then((aptSnapshot) {
-          setState(() {
-            apts.add(Appointment(
-              title: aptSnapshot["title"],
-            ));
-          });
-        });
-      }
+  Future<void> loadApt() async {
+    final result = await _appointmentRepository.listAppointmentsForCurrentUser();
+    if (!mounted) {
+      return;
+    }
+    if (result.isSuccess) {
+      setState(() {
+        apts = result.requireData;
+      });
+      return;
+    }
+    setState(() {
+      errorMessage = result.error!.message;
     });
   }
 
@@ -115,39 +117,53 @@ class _listAptState extends State<listApt> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            Expanded(
-              child: ListView.builder(
-                itemCount: apts.length,
-                itemBuilder: (context, index) {
-                  return Card(
-                    child: ExpansionTile(
-                      title: Text(
-                        apts[index],
-                        style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w500),
-                      ),
-                      children: [
-                        Container(
-                          height: 50,
-                          child: ListView.builder(
-                              itemCount: 1,
-                              itemBuilder: (context, index) {
-                                return ListTile(
-                                  title: apts[index],
-                                  subtitle: Text(
-                                    '${apst.title}',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w400),
-                                  ),
-                                );
-                              }),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+            if (errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.all(12.0),
+                child: Text(
+                  errorMessage!,
+                  style: TextStyle(color: Colors.red[700]),
+                ),
               ),
+            Expanded(
+              child: apts.isEmpty
+                  ? Center(child: Text('No appointments found.'))
+                  : ListView.builder(
+                      itemCount: apts.length,
+                      itemBuilder: (context, index) {
+                        final appointment = apts[index];
+                        return Card(
+                          child: ExpansionTile(
+                            title: Text(
+                              appointment.title.isEmpty
+                                  ? 'Untitled appointment'
+                                  : appointment.title,
+                              style: TextStyle(
+                                  fontSize: 14, fontWeight: FontWeight.w500),
+                            ),
+                            children: [
+                              ListTile(
+                                title: Text(appointment.details.isEmpty
+                                    ? 'No details'
+                                    : appointment.details),
+                                subtitle: Text(
+                                  [
+                                    appointment.day,
+                                    appointment.month,
+                                    appointment.year,
+                                    appointment.hour,
+                                    appointment.minute,
+                                  ].where((value) => value.isNotEmpty).join(' '),
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w400),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
             ),
             Card(
                 child: Container(

@@ -1,9 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:hmd_system/pages/profile/editProfile.dart';
 import 'package:flutter/material.dart';
 import 'package:hmd_system/pages/settings.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:hmd_system/pages/model/Muser.dart';
+import 'package:hmd_system/features/profile/data/user_repository.dart';
+import 'package:hmd_system/features/profile/domain/medical_user.dart';
 
 class userProfile extends StatefulWidget {
   const userProfile({Key? key}) : super(key: key);
@@ -15,18 +14,25 @@ class userProfile extends StatefulWidget {
 class _userProfileState extends State<userProfile> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  User? user = FirebaseAuth.instance.currentUser;
-  Muser loggedInUser = Muser();
+  final UserRepository _userRepository = FirebaseUserRepository();
+  MedicalUser loggedInUser = MedicalUser.empty();
 
   @override
   void initState() {
     super.initState();
-    FirebaseFirestore.instance.collection("mUsers").doc(user!.uid).get().then(
-      (value) {
-        this.loggedInUser = Muser.fromMap(value.data());
-        setState(() {});
-      },
-    );
+    loadCurrentUser();
+  }
+
+  Future<void> loadCurrentUser() async {
+    final result = await _userRepository.getCurrentUserProfile();
+    if (!mounted) {
+      return;
+    }
+    if (result.isSuccess) {
+      setState(() {
+        loggedInUser = result.requireData;
+      });
+    }
   }
 
   @override

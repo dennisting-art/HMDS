@@ -1,9 +1,8 @@
 import 'package:hmd_system/pages/authenticate/login.dart';
-import 'package:hmd_system/pages/home/home.dart';
-import 'package:hmd_system/pages/model/Muser.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:hmd_system/core/validation/app_validators.dart';
+import 'package:hmd_system/features/auth/data/auth_repository.dart';
 
 class ResetScreen extends StatefulWidget {
   const ResetScreen({Key? key}) : super(key: key);
@@ -16,7 +15,13 @@ class _ResetScreenState extends State<ResetScreen> {
   final formkey = GlobalKey<FormState>();
   final TextEditingController emailController = new TextEditingController();
 
-  final auth = FirebaseAuth.instance;
+  final AuthRepository _authRepository = FirebaseAuthRepository();
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,15 +29,7 @@ class _ResetScreenState extends State<ResetScreen> {
       autofocus: false,
       controller: emailController,
       keyboardType: TextInputType.emailAddress,
-      validator: (value) {
-        if (value!.isEmpty) {
-          return ("Please Enter Your Email");
-        }
-        if (!RegExp("^[a-zA-Z0-9+_.-]+@[a-zA-Z0-9.-]+[a-z]").hasMatch(value)) {
-          return ("Please Enter Valid Email");
-        }
-        return null;
-      },
+      validator: AppValidators.email,
       onSaved: (value) {
         emailController.text = value!;
       },
@@ -112,15 +109,18 @@ class _ResetScreenState extends State<ResetScreen> {
 
   void reset(String email) async {
     if (formkey.currentState!.validate()) {
-      await auth.sendPasswordResetEmail(email: email);
-      Fluttertoast.showToast(msg: "Check your email to reset the password");
-      Navigator.of(context)
-          .pushReplacement(
-        MaterialPageRoute(builder: (context) => Loginpage()),
-      )
-          .catchError((e) {
-        Fluttertoast.showToast(msg: e!.message);
-      });
+      final result = await _authRepository.sendPasswordResetEmail(email);
+      if (!mounted) {
+        return;
+      }
+      if (result.isSuccess) {
+        Fluttertoast.showToast(msg: "Check your email to reset the password");
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (context) => Loginpage()),
+        );
+        return;
+      }
+      Fluttertoast.showToast(msg: result.error!.message);
     }
   }
 }

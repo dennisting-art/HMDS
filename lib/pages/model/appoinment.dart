@@ -1,5 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:hmd_system/features/appointments/domain/appointment.dart'
+    as domain;
 
+@Deprecated('Use Appointment from features/appointments/domain/appointment.dart.')
 class Appointment {
   String? uid;
   String? title;
@@ -12,45 +14,47 @@ class Appointment {
   String? hour;
   String? min;
 
-  Appointment(
-      {this.uid,
-      this.title,
-      this.details,
-      this.muser,
-      this.puser,
-      this.day,
-      this.month,
-      this.year,
-      this.hour,
-      this.min});
+  Appointment({
+    this.uid,
+    this.title,
+    this.details,
+    this.muser,
+    this.puser,
+    this.day,
+    this.month,
+    this.year,
+    this.hour,
+    this.min,
+  });
 
-  factory Appointment.fromMap(map) {
+  factory Appointment.fromMap(Map<String, dynamic>? map) {
+    final appointment = domain.Appointment.fromMap(map);
     return Appointment(
-      uid: map['uid'],
-      title: map['title'],
-      details: map['details'],
-      muser: map['muser'],
-      puser: map['puser'],
-      day: map['day'],
-      month: map['month'],
-      year: map['year'],
-      hour: map['hour'],
-      min: map['min'],
+      uid: appointment.uid,
+      title: appointment.title,
+      details: appointment.details,
+      muser: appointment.medicalUserId,
+      puser: appointment.patientUserId,
+      day: appointment.day,
+      month: appointment.month,
+      year: appointment.year,
+      hour: appointment.hour,
+      min: appointment.minute,
     );
   }
 
   Map<String, dynamic> toMap() {
-    return {
-      'uid': uid,
-      'title': title,
-      'details': details,
-      'muser': muser,
-      'puser': puser,
-      'day': day,
-      'month': month,
-      'year': year,
-      'hour': hour,
-      'min': min,
-    };
+    return domain.Appointment(
+      uid: uid ?? '',
+      title: title ?? '',
+      details: details ?? '',
+      medicalUserId: muser ?? '',
+      patientUserId: puser ?? '',
+      day: day ?? '',
+      month: month ?? '',
+      year: year ?? '',
+      hour: hour ?? '',
+      minute: min ?? '',
+    ).toMap();
   }
 }

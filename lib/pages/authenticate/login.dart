@@ -1,9 +1,10 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:hmd_system/core/validation/app_validators.dart';
 import 'package:hmd_system/pages/authenticate/regMuser.dart';
 import 'package:hmd_system/pages/authenticate/reset.dart';
 import 'package:hmd_system/pages/home/home.dart';
+import 'package:hmd_system/features/auth/data/auth_repository.dart';
 
 class Loginpage extends StatefulWidget {
   const Loginpage({Key? key}) : super(key: key);
@@ -34,13 +35,13 @@ class _LoginState extends State<Loginpage> {
   final TextEditingController emailController = new TextEditingController();
   final TextEditingController passwordController = new TextEditingController();
 
-  final _auth = FirebaseAuth.instance;
+  final AuthRepository _authRepository = FirebaseAuthRepository();
 
   @override
   void dispose() {
-    super.dispose();
     emailController.dispose();
     passwordController.dispose();
+    super.dispose();
   }
 
   @override
@@ -49,15 +50,7 @@ class _LoginState extends State<Loginpage> {
       autofocus: false,
       controller: emailController,
       keyboardType: TextInputType.emailAddress,
-      validator: (value) {
-        if (value!.isEmpty) {
-          return ("Please Enter Your Name");
-        }
-        if (!RegExp("^[a-zA-Z0-9+_.-]+@[a-zA-Z0-9.-]+[a-z]").hasMatch(value)) {
-          return ("Please Enter Valid Email");
-        }
-        return null;
-      },
+      validator: AppValidators.email,
       onSaved: (value) {
         emailController.text = value!;
       },
@@ -76,15 +69,7 @@ class _LoginState extends State<Loginpage> {
       autofocus: false,
       controller: passwordController,
       obscureText: hidePassword,
-      validator: (value) {
-        RegExp regex = new RegExp(r'^.{6,}$');
-        if (value!.isEmpty) {
-          return ("Password Is Required For Login");
-        }
-        if (!regex.hasMatch(value)) {
-          return ("Please Enter Valid Password");
-        }
-      },
+      validator: AppValidators.password,
       onSaved: (value) {
         passwordController.text = value!;
       },
@@ -128,8 +113,6 @@ class _LoginState extends State<Loginpage> {
 
     return WillPopScope(
       onWillPop: () async {
-        print('Back Button Pressed');
-
         final shouldPop = await showWarning(context);
 
         return shouldPop ?? false;
@@ -230,16 +213,20 @@ class _LoginState extends State<Loginpage> {
 
   void signIn(String email, String password) async {
     if (formkey.currentState!.validate()) {
-      await _auth
-          .signInWithEmailAndPassword(email: email, password: password)
-          .then((uid) => {
-                Fluttertoast.showToast(msg: "Login Successfully"),
-                Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(builder: (context) => homePage())),
-              })
-          .catchError((e) {
-        Fluttertoast.showToast(msg: e!.message);
-      });
+      final result = await _authRepository.signIn(
+        email: email,
+        password: password,
+      );
+      if (!mounted) {
+        return;
+      }
+      if (result.isSuccess) {
+        Fluttertoast.showToast(msg: "Login Successfully");
+        Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (context) => homePage()));
+        return;
+      }
+      Fluttertoast.showToast(msg: result.error!.message);
     }
   }
 }
